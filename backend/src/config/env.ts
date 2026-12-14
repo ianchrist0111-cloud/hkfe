@@ -29,8 +29,9 @@ export const ENV = {
   MAX_FAILED_LOGIN_ATTEMPTS: parseInt(process.env.MAX_FAILED_LOGIN_ATTEMPTS || '5', 10),
   ACCOUNT_LOCKOUT_MINUTES: parseInt(process.env.ACCOUNT_LOCKOUT_MINUTES || '15', 10),
   // Email service configuration
-  EMAIL_SERVICE: process.env.EMAIL_SERVICE || 'console', // 'console', 'gmail', 'smtp', 'sendgrid', 'mailgun', 'mailtrap'
-  EMAIL_FROM: process.env.EMAIL_FROM || 'noreply@hkfes-trading.com',
+  EMAIL_SERVICE: process.env.EMAIL_SERVICE || 'console', // 'console', 'resend', 'gmail', 'smtp', 'sendgrid', 'mailgun', 'mailtrap'
+  EMAIL_FROM: process.env.EMAIL_FROM || '',
+  RESEND_API_KEY: process.env.RESEND_API_KEY || '',
   EMAIL_USER: process.env.EMAIL_USER || '',
   EMAIL_PASSWORD: process.env.EMAIL_PASSWORD || '',
   //Gmail OAuth2 cofiguration

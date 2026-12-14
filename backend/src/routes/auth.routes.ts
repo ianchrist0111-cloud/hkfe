@@ -151,6 +151,13 @@ router.post('/register', validateBody(registerSchema), async (req, res: Response
     });
     if (!emailSent) {
       logger.warn(`[EmailVerification] Registration OTP send failed for ${normalizedEmail}`);
+      return res.status(502).json({
+        success: false,
+        error: {
+          code: 'EMAIL_SEND_FAILED',
+          message: 'Your account was created, but the verification email could not be sent. Please request a new code.',
+        },
+      });
     }
 
     res.status(201).json({
@@ -591,8 +598,8 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), async (req, 
   try {
     const { email, method } = req.body;
     const generic = method === 'admin'
-      ? 'If an account exists with this email, the admin and super admin have been asked to reset the password.'
-      : 'If an account exists with this email, a password reset link has been sent. It expires in 1 hour.';
+      ? 'If an account exists with this email, your password reset request is being processed.'
+      : 'If an account exists with this email, your password reset request is being processed. Check your inbox for a link; if it does not arrive, try again later.';
 
     const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
     if (!user || user.status === 'deleted') {
@@ -665,9 +672,11 @@ router.post('/forgot-password', validateBody(forgotPasswordSchema), async (req, 
       },
     });
 
-    void sendPasswordResetEmail({ to: user.email, resetToken }).catch((err) => {
-      console.error('[Password] Reset email failed:', err);
-    });
+    void sendPasswordResetEmail({ to: user.email, resetToken })
+      .then((sent) => {
+        if (!sent) logger.warn(`[Password] Reset email delivery failed for ${user.email}`);
+      })
+      .catch((err) => console.error('[Password] Reset email failed:', err));
 
     res.json({
       success: true,

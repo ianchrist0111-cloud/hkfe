@@ -8,7 +8,7 @@
     "vercel-build": "prisma generate && prisma migrate deploy && tsc",
     "postinstall": "prisma generate",
     "start": "node dist/src/index.js",
-    "test": "node -r ts-node/register --test src/tests/api.test.ts",
+    "test": "node -r ts-node/register --test src/tests/*.test.ts",
     "dev": "ts-node src/index.ts",
     "prisma:generate": "prisma generate",
     "prisma:push": "prisma db push",

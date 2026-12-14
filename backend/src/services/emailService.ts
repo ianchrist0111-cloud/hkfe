@@ -13,7 +13,14 @@ let transporter: any = null;
 export function initializeEmailTransporter() {
   logger.info(`[Email Service] Initializing with provider: ${ENV.EMAIL_SERVICE}`);
 
-  if (ENV.EMAIL_SERVICE === 'gmail') {
+  if (ENV.EMAIL_SERVICE === 'resend') {
+    if (!ENV.RESEND_API_KEY || !ENV.EMAIL_FROM) {
+      throw new Error(
+        'Resend configuration is incomplete. Set RESEND_API_KEY and EMAIL_FROM.'
+      );
+    }
+    logger.info('[Email Service] Resend configured successfully');
+  } else if (ENV.EMAIL_SERVICE === 'gmail') {
   const {
     EMAIL_USER,
     GMAIL_CLIENT_ID,
@@ -117,7 +124,37 @@ export async function sendEmail({
   text?: string;
 }): Promise<boolean> {
   try {
+    if (ENV.EMAIL_SERVICE === 'resend') {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${ENV.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: ENV.EMAIL_FROM,
+          to,
+          subject,
+          html,
+          text: text || html.replace(/<[^>]*>/g, ''),
+        }),
+      });
+
+      if (!response.ok) {
+        logger.error(`Resend rejected email to ${to} (${subject}): HTTP ${response.status}`);
+        return false;
+      }
+
+      logger.info(`Email accepted by Resend for ${to}: ${subject}`);
+      return true;
+    }
+
     if (!transporter) {
+      if (ENV.NODE_ENV === 'production') {
+        logger.error(`Email delivery is unavailable for ${to} (${subject}); no provider is configured`);
+        return false;
+      }
+
       // Log email in development/test mode
       logger.info(`[EMAIL - DEV MODE] To: ${to}, Subject: ${subject}`);
       logger.info(`[EMAIL - DEV MODE] HTML: ${html.substring(0, 200)}...`);
@@ -125,7 +162,7 @@ export async function sendEmail({
     }
 
     const from = ENV.EMAIL_SERVICE === 'mailtrap'
-      ? { address: ENV.EMAIL_FROM, name: 'HKFES Trading' }
+      ? { address: ENV.EMAIL_FROM || 'noreply@hkfes-trading.com', name: 'HKFES Trading' }
       : ENV.EMAIL_FROM || 'noreply@hkfes-trading.com';
 
     const info = await transporter.sendMail({
