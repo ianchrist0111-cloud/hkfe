@@ -1,5 +1,7 @@
-import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll, afterEach, vi } from 'vitest';
 import { useWalletStore, useTradesStore, useNotificationsStore } from '../store';
+import { api, setAuthToken } from '../lib/api';
+import { generatePortfolioHistory } from '../data';
 
 // In-memory localStorage mock for node environment
 const localStorageMock = (() => {
@@ -14,6 +16,58 @@ const localStorageMock = (() => {
 
 beforeAll(() => {
   Object.defineProperty(globalThis, 'localStorage', { value: localStorageMock });
+});
+
+describe('Wallet balance initialization and API hydration', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    setAuthToken(null);
+    useWalletStore.getState().reset();
+  });
+
+  it('starts new wallets and fallback portfolio history at zero', () => {
+    expect(useWalletStore.getState().totalBalance).toBe(0);
+    expect(useWalletStore.getState().availableBalance).toBe(0);
+    expect(generatePortfolioHistory().every((point) => point.value === 0)).toBe(true);
+  });
+
+  it('replaces a stale cached demo balance with the backend zero balance', async () => {
+    setAuthToken('wallet-test-token');
+    useWalletStore.setState({ totalBalance: 10000, availableBalance: 9500, lastFetched: null });
+    vi.spyOn(api, 'getWallet').mockResolvedValue({
+      success: true,
+      data: { totalBalance: 0, availableBalance: 0 },
+    });
+
+    await useWalletStore.getState().fetchWallet();
+
+    expect(useWalletStore.getState().totalBalance).toBe(0);
+    expect(useWalletStore.getState().availableBalance).toBe(0);
+  });
+
+  it('continues displaying a genuine nonzero backend balance', async () => {
+    setAuthToken('wallet-test-token');
+    vi.spyOn(api, 'getWallet').mockResolvedValue({
+      success: true,
+      data: { totalBalance: 2843.75, availableBalance: 2100.25 },
+    });
+
+    await useWalletStore.getState().fetchWallet();
+
+    expect(useWalletStore.getState().totalBalance).toBe(2843.75);
+    expect(useWalletStore.getState().availableBalance).toBe(2100.25);
+  });
+
+  it('uses zero when a successful wallet response omits balances', async () => {
+    setAuthToken('wallet-test-token');
+    useWalletStore.setState({ totalBalance: 10000, availableBalance: 9500, lastFetched: null });
+    vi.spyOn(api, 'getWallet').mockResolvedValue({ success: true, data: {} });
+
+    await useWalletStore.getState().fetchWallet();
+
+    expect(useWalletStore.getState().totalBalance).toBe(0);
+    expect(useWalletStore.getState().availableBalance).toBe(0);
+  });
 });
 
 describe('Frontend Zustand State Stores', () => {

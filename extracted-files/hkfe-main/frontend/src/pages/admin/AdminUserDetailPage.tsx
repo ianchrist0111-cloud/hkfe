@@ -209,7 +209,7 @@ export default function AdminUserDetailPage() {
     );
   }
 
-  const wallet = user.wallet || { totalBalance: 10000, availableBalance: 10000, reservedTrading: 0, reservedEarn: 0, reservedBots: 0 };
+  const wallet = user.wallet || { totalBalance: 0, availableBalance: 0, reservedTrading: 0, reservedEarn: 0, reservedBots: 0 };
   const kyc = user.kycRecord;
   const trades = user.trades || [];
   const subscriptions = user.strategySubscriptions || [];

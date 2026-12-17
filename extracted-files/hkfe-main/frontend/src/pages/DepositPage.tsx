@@ -14,6 +14,15 @@ import {
   IconDownload,
 } from '../components/common/Icons';
 import styles from './FlowPage.module.css';
+import depositStyles from './DepositPage.module.css';
+import {
+  copyDepositAddress,
+  createDepositQrCode,
+  DEPOSIT_ACCOUNTS,
+  DepositAsset,
+  findDepositAccount,
+  getDepositAccounts,
+} from './depositAccounts';
 
 interface DepositWallet {
   id: string;
@@ -27,6 +36,208 @@ interface DepositWallet {
   isActive: boolean;
 }
 
+function StaticDepositAccountsPage({ isDepositBlocked }: { isDepositBlocked: boolean }) {
+  const navigate = useNavigate();
+  const [selectedAsset, setSelectedAsset] = useState<DepositAsset>('USDT');
+  const [selectedNetwork, setSelectedNetwork] = useState('Tron (TRC20)');
+  const [qrCode, setQrCode] = useState<string | null>(null);
+  const [qrError, setQrError] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<'success' | 'error' | null>(null);
+  const availableAccounts = getDepositAccounts(selectedAsset);
+  const selectedAccount = findDepositAccount(selectedAsset, selectedNetwork) || DEPOSIT_ACCOUNTS[0];
+
+  useEffect(() => {
+    let active = true;
+    setQrCode(null);
+    setQrError(false);
+
+    createDepositQrCode(selectedAccount.address)
+      .then((image) => {
+        if (active) setQrCode(image);
+      })
+      .catch(() => {
+        if (active) setQrError(true);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedAccount.address]);
+
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timer = window.setTimeout(() => setCopyStatus(null), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
+
+  const selectAsset = (asset: DepositAsset) => {
+    const firstAccount = getDepositAccounts(asset)[0];
+    setSelectedAsset(asset);
+    setSelectedNetwork(firstAccount.network);
+    setCopyStatus(null);
+  };
+
+  const copyAddress = async () => {
+    setCopyStatus(await copyDepositAddress(selectedAccount.address) ? 'success' : 'error');
+  };
+
+  return (
+    <div className={depositStyles.page}>
+      <div className={depositStyles.shell}>
+        <header className={depositStyles.header}>
+          <button type="button" className={depositStyles.back} onClick={() => navigate('/wallet')}>
+            <IconArrowLeft size={16} /> Back to Wallet
+          </button>
+          <div className={depositStyles.headingBlock}>
+            <p className={depositStyles.eyebrow}>Wallet / Funding</p>
+            <h1 className={depositStyles.title}>Deposit Funds</h1>
+            <p className={depositStyles.description}>
+              Select the cryptocurrency and network you are depositing to view its receiving address.
+            </p>
+          </div>
+        </header>
+
+        <div className={depositStyles.layout}>
+          <section className={`${depositStyles.panel} ${depositStyles.selector}`} aria-label="Deposit selection">
+            <div className={depositStyles.sectionBlock}>
+              <p className={depositStyles.sectionLabel}>Step 1</p>
+              <h2 className={depositStyles.sectionTitle}>Select currency</h2>
+              <div className={depositStyles.assetList} role="group" aria-label="Deposit currency">
+                {(['USDT', 'USDC', 'BTC'] as DepositAsset[]).map((asset) => (
+                  <button
+                    key={asset}
+                    type="button"
+                    className={depositStyles.assetOption}
+                    aria-pressed={selectedAsset === asset}
+                    onClick={() => selectAsset(asset)}
+                  >
+                    <span className={depositStyles.assetSymbol}>{asset}</span>
+                    <span className={depositStyles.assetName}>
+                      {asset === 'USDT' ? 'Tether' : asset === 'USDC' ? 'USD Coin' : 'Bitcoin'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={depositStyles.sectionBlock}>
+              <p className={depositStyles.sectionLabel}>Step 2</p>
+              <h2 className={depositStyles.sectionTitle}>Select network</h2>
+              <div className={depositStyles.networkList} role="group" aria-label={`${selectedAsset} network`}>
+                {availableAccounts.map((account) => (
+                  <button
+                    key={account.network}
+                    type="button"
+                    className={depositStyles.networkOption}
+                    aria-pressed={selectedNetwork === account.network}
+                    onClick={() => {
+                      setSelectedNetwork(account.network);
+                      setCopyStatus(null);
+                    }}
+                  >
+                    <span>{account.network}</span>
+                    {selectedNetwork === account.network && <span className={depositStyles.networkCheck} aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {isDepositBlocked && (
+              <div className={depositStyles.complianceNote} role="status">
+                Deposits are restricted for this account. Contact support before sending funds.
+              </div>
+            )}
+          </section>
+
+          <section className={`${depositStyles.panel} ${depositStyles.details}`} aria-label="Selected deposit details">
+            <div className={depositStyles.selectedHeader}>
+              <div className={depositStyles.selectedIdentity}>
+                <span className={depositStyles.tokenMark} aria-hidden="true">{selectedAccount.asset}</span>
+                <div>
+                  <h2 className={depositStyles.selectedTitle}>{selectedAccount.asset} deposit</h2>
+                  <p className={depositStyles.selectedNetwork}>{selectedAccount.network}</p>
+                </div>
+              </div>
+              <div className={depositStyles.minimum}>
+                <span className={depositStyles.minimumLabel}>Minimum deposit</span>
+                <strong className={depositStyles.minimumValue}>
+                  {selectedAccount.minimum} {selectedAccount.asset}
+                </strong>
+              </div>
+            </div>
+
+            <div className={depositStyles.accountLayout}>
+              <div className={depositStyles.qrColumn}>
+                <div className={depositStyles.qrFrame}>
+                  {qrCode ? (
+                    <img
+                      className={depositStyles.qrImage}
+                      src={qrCode}
+                      alt={`${selectedAccount.asset} ${selectedAccount.network} deposit address QR code`}
+                    />
+                  ) : (
+                    <span role={qrError ? 'alert' : 'status'}>
+                      {qrError ? 'QR code unavailable' : 'Generating QR code...'}
+                    </span>
+                  )}
+                </div>
+                <p className={depositStyles.qrLabel}>
+                  Scan to deposit {selectedAccount.asset} on {selectedAccount.network}
+                </p>
+              </div>
+
+              <div className={depositStyles.addressColumn}>
+                <p className={depositStyles.addressLabel}>Deposit address</p>
+                <div className={depositStyles.addressBox}>
+                  <p className={depositStyles.addressText} data-testid="deposit-address">
+                    {selectedAccount.address}
+                  </p>
+                </div>
+                <button type="button" className={depositStyles.copyButton} onClick={copyAddress}>
+                  <IconCopy size={16} /> Copy Address
+                </button>
+                <p
+                  className={`${depositStyles.copyMessage} ${copyStatus === 'success' ? depositStyles.copySuccess : depositStyles.copyError}`}
+                  role="status"
+                  aria-live="polite"
+                >
+                  {copyStatus === 'success' ? 'Address copied successfully' : copyStatus === 'error' ? 'Could not copy address. Please copy it manually.' : ''}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div className={depositStyles.warningList}>
+          <div className={depositStyles.warning} role="note">
+            <span className={depositStyles.warningIcon} aria-hidden="true"><IconAlertTriangle size={17} /></span>
+            <p className={depositStyles.warningText}>
+              Only deposit the selected cryptocurrency using the selected network. Sending funds through an unsupported network or depositing a different asset may result in permanent loss of funds.
+            </p>
+          </div>
+          <div className={depositStyles.warning} role="note">
+            <span className={depositStyles.warningIcon} aria-hidden="true"><IconAlertTriangle size={17} /></span>
+            <p className={depositStyles.warningText}>
+              Your deposit must meet the minimum deposit requirement shown above.
+            </p>
+          </div>
+          {selectedAccount.asset === 'BTC' && (
+            <div className={`${depositStyles.warning} ${depositStyles.btcWarning}`} role="note">
+              <span className={depositStyles.warningIcon} aria-hidden="true"><IconAlertTriangle size={17} /></span>
+              <p className={depositStyles.warningText}>
+                Only use this address to deposit BTC. Do not deposit inscriptions, NFTs, or any other non-BTC assets, as they cannot be credited or returned.
+              </p>
+            </div>
+          )}
+        </div>
+        <p className={depositStyles.creditNote}>
+          Copying or viewing this address does not submit a deposit or credit your account.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function DepositPage() {
   const navigate = useNavigate();
   const user = useAuthStore(s => s.user);
@@ -36,9 +247,13 @@ export default function DepositPage() {
   const [loading, setLoading] = useState(true);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [wallets, setWallets] = useState<DepositWallet[]>([]);
+  const [selectedAsset, setSelectedAsset] = useState('');
   const [selectedWalletId, setSelectedWalletId] = useState<string>('');
 
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
+  const [walletQrCode, setWalletQrCode] = useState<string | null>(null);
+  const [walletQrError, setWalletQrError] = useState(false);
 
   // Claim Modal State
   const [showClaimModal, setShowClaimModal] = useState(false);
@@ -53,7 +268,6 @@ export default function DepositPage() {
   const [intentId, setIntentId] = useState<string | null>(null);
   const [contactEmail, setContactEmail] = useState(user?.email || '');
   const [startingIntent, setStartingIntent] = useState(false);
-  const [qrFailed, setQrFailed] = useState(false);
 
   // Fetch wallets on mount
   useEffect(() => {
@@ -68,6 +282,8 @@ export default function DepositPage() {
           const activeWallets = Array.isArray(res.data) ? res.data.filter((w: DepositWallet) => w.isActive) : [];
           setWallets(activeWallets);
           if (activeWallets.length > 0) {
+            setSelectedAsset(activeWallets[0].asset);
+            setSelectedWalletId(activeWallets[0].id);
             setClaimAmount(String(Math.max(activeWallets[0].minDeposit || 10, 100)));
           }
         }
@@ -85,18 +301,58 @@ export default function DepositPage() {
   }, []);
 
   const activeWallet = wallets.find(w => w.id === selectedWalletId);
+  const availableAssets = [...new Set(wallets.map(wallet => wallet.asset))];
+  const availableNetworks = wallets.filter(wallet => wallet.asset === selectedAsset);
+
+  const selectDynamicAsset = (asset: string) => {
+    const firstAccount = wallets.find(wallet => wallet.asset === asset);
+    if (!firstAccount) return;
+    setSelectedAsset(asset);
+    setSelectedWalletId(firstAccount.id);
+    setCopied(false);
+    setCopyError(false);
+  };
+
+  const selectDynamicWallet = (walletId: string) => {
+    setSelectedWalletId(walletId);
+    setCopied(false);
+    setCopyError(false);
+  };
 
   useEffect(() => {
-    setQrFailed(false);
+    let isMounted = true;
+    setWalletQrCode(null);
+    setWalletQrError(false);
+
+    if (activeWallet) {
+      createDepositQrCode(activeWallet.address)
+        .then((image) => {
+          if (isMounted) setWalletQrCode(image);
+        })
+        .catch(() => {
+          if (isMounted) setWalletQrError(true);
+        });
+    }
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeWallet?.address]);
+
+  useEffect(() => {
     if (!intentId || !selectedWalletId) return;
     api.selectCryptoDepositMethod(intentId, selectedWalletId).catch(() => {});
   }, [intentId, selectedWalletId]);
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     if (!activeWallet) return;
-    navigator.clipboard.writeText(activeWallet.address);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2200);
+    const success = await copyDepositAddress(activeWallet.address);
+    setCopied(success);
+    setCopyError(!success);
+    window.setTimeout(() => {
+      setCopied(false);
+      setCopyError(false);
+    }, 3000);
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -332,125 +588,25 @@ export default function DepositPage() {
   // ─── Case 3: Payments Disabled or Zero Wallets Configured ───
   // Clean state: NO dummy details shown!
   if (!paymentsEnabled || wallets.length === 0) {
-    return (
-      <div className={styles.page}>
-        <div className={styles.card} style={{ maxWidth: 500, textAlign: 'center', padding: '36px 28px' }}>
-          <div style={{
-            width: 58,
-            height: 58,
-            borderRadius: '50%',
-            background: 'rgba(234, 179, 8, 0.12)',
-            color: 'var(--accent-gold)',
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            margin: '0 auto 16px',
-            border: '1px solid rgba(234, 179, 8, 0.3)',
-          }}>
-            <IconClock size={30} />
-          </div>
-
-          <h2 style={{ margin: '0 0 8px', fontSize: 'var(--text-xl)', color: 'var(--text-primary)', fontWeight: 800 }}>
-            Deposit Services Currently Offline
-          </h2>
-
-          <p style={{ color: 'var(--text-secondary)', fontSize: 'var(--text-sm)', lineHeight: 1.5, margin: '0 0 24px' }}>
-            Inbound payment gateways are currently undergoing scheduled maintenance or administrative review.
-            Deposit addresses and receiving methods will be restored once published by administration.
-          </p>
-
-          <div style={{
-            background: 'var(--bg-elevated)',
-            border: '1px solid var(--border-subtle)',
-            borderRadius: 'var(--radius-md)',
-            padding: '14px',
-            textAlign: 'left',
-            fontSize: '11px',
-            color: 'var(--text-muted)',
-            marginBottom: 24,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Gateway Status:</span>
-              <span style={{ color: 'var(--color-loss)', fontWeight: 600 }}>● Temporarily Inactive</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Settlement Vault:</span>
-              <span style={{ color: 'var(--text-primary)' }}>Custody Cold Storage</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Assistance:</span>
-              <span style={{ color: 'var(--brand-mint-500)', fontWeight: 600 }}>Available 24/7 via Helpdesk</span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <button
-              type="button"
-              className={styles.btnPrimary}
-              onClick={() => window.dispatchEvent(new CustomEvent('hkfes:open-support', { detail: { category: 'deposit', subject: 'Inbound Deposit Status' } }))}
-              style={{ width: '100%', justifyContent: 'center' }}
-            >
-              Contact Support Desk
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/wallet')}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: 'var(--text-muted)',
-                fontSize: 'var(--text-xs)',
-                cursor: 'pointer',
-                padding: '8px',
-              }}
-            >
-              ← Return to Wallet
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return <StaticDepositAccountsPage isDepositBlocked={isDepositBlocked} />;
   }
 
   // ─── Case 4: Payments Active — Dynamic Admin-Published Wallets ───
   return (
-    <div className={styles.page}>
-      <div className={styles.card} style={{ maxWidth: 540 }}>
-        {/* Header */}
-        <div className={styles.header}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <button
-              type="button"
-              className={styles.back}
-              onClick={() => navigate('/wallet')}
-            >
-              <IconArrowLeft size={16} /> Back to Wallet
-            </button>
-            <span style={{
-              fontSize: '10px',
-              background: 'rgba(0, 217, 160, 0.12)',
-              color: 'var(--brand-mint-500)',
-              border: '1px solid rgba(0, 217, 160, 0.3)',
-              padding: '2px 8px',
-              borderRadius: 'var(--radius-full)',
-              fontWeight: 700,
-              textTransform: 'uppercase',
-              letterSpacing: '0.05em',
-            }}>
-              ● Institutional Custody
-            </span>
-          </div>
-
-          <div>
-            <h2 style={{ margin: '4px 0 2px' }}>Inbound Deposit</h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)', margin: 0 }}>
-              Transfer funds to your official HKFES custody vault address below.
+    <div className={depositStyles.page}>
+      <div className={depositStyles.shell}>
+        <header className={depositStyles.header}>
+          <button type="button" className={depositStyles.back} onClick={() => navigate('/wallet')}>
+            <IconArrowLeft size={16} /> Back to Wallet
+          </button>
+          <div className={depositStyles.headingBlock}>
+            <p className={depositStyles.eyebrow}>Wallet / Funding</p>
+            <h1 className={depositStyles.title}>Deposit Funds</h1>
+            <p className={depositStyles.description}>
+              Select the cryptocurrency and network you are depositing to view its receiving address.
             </p>
           </div>
-        </div>
+        </header>
 
         {/* Compliance Restriction Warning Banner */}
         {isDepositBlocked && (
@@ -489,7 +645,7 @@ export default function DepositPage() {
         )}
 
         {/* Step 1: amount and payment name */}
-        <form onSubmit={handleStartIntent} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <form className={depositStyles.panel} onSubmit={handleStartIntent} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 6, fontWeight: 600 }}>
               Amount to send
@@ -550,149 +706,145 @@ export default function DepositPage() {
           )}
         </form>
 
-        {/* Step 2: the published payment options */}
-        {intentId && (
-        <div>
-          <label htmlFor="deposit-method" style={{ display: 'block', fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginBottom: 6, fontWeight: 600 }}>
-            Payment option
-          </label>
-          <select
-            id="deposit-method"
-            value={selectedWalletId}
-            onChange={e => setSelectedWalletId(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '12px 14px',
-              background: 'var(--bg-input)',
-              border: '1px solid var(--border-default)',
-              borderRadius: 'var(--radius-md)',
-              color: 'var(--text-primary)',
-              fontSize: 'var(--text-sm)',
-            }}
-          >
-            <option value="">Select TRC20, Bitcoin, or another published option</option>
-            {wallets.map(w => (
-              <option key={w.id} value={w.id}>
-                {w.asset} — {w.network}
-              </option>
-            ))}
-          </select>
-        </div>
-        )}
-
-        {/* QR Code & Official Address Display */}
-        {activeWallet && (
-          <div style={{
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-default)',
-            borderRadius: 'var(--radius-lg)',
-            padding: '20px',
-            textAlign: 'center',
-            boxShadow: 'var(--shadow-card)',
-          }}>
-            {/* QR Image: Either Admin Uploaded QR or Dynamically Generated QR */}
-            <div style={{
-              background: '#ffffff',
-              padding: 10,
-              borderRadius: 'var(--radius-md)',
-              display: 'inline-block',
-              marginBottom: 14,
-              boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-              maxWidth: 200,
-              width: '100%',
-            }}>
-              {activeWallet.qrCodeUrl && !qrFailed ? (
-                <img
-                  src={activeWallet.qrCodeUrl}
-                  alt={`${activeWallet.asset} QR Code`}
-                  onError={() => setQrFailed(true)}
-                  style={{ display: 'block', width: '100%', aspectRatio: '1/1', objectFit: 'contain', borderRadius: 4 }}
-                />
-              ) : (
-                <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=170x170&data=${encodeURIComponent(activeWallet.address)}&bgcolor=ffffff&color=07090e&margin=0`}
-                  alt="Deposit QR Code"
-                  width={170}
-                  height={170}
-                  style={{ display: 'block', margin: '0 auto' }}
-                />
-              )}
+        <div className={depositStyles.layout}>
+          <section className={`${depositStyles.panel} ${depositStyles.selector}`} aria-label="Deposit selection">
+            <div className={depositStyles.sectionBlock}>
+              <p className={depositStyles.sectionLabel}>Select currency</p>
+              <div className={depositStyles.assetList} role="group" aria-label="Deposit currency">
+                {availableAssets.map((asset) => (
+                  <button
+                    key={asset}
+                    type="button"
+                    className={depositStyles.assetOption}
+                    aria-pressed={selectedAsset === asset}
+                    onClick={() => selectDynamicAsset(asset)}
+                  >
+                    <span className={depositStyles.assetSymbol}>{asset}</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginBottom: 6 }}>
-              Official Platform Custody Vault ({activeWallet.asset} - {activeWallet.network})
+            <div className={depositStyles.sectionBlock}>
+              <p className={depositStyles.sectionLabel}>Select network</p>
+              <div className={depositStyles.networkList} role="group" aria-label={`${selectedAsset} network`}>
+                {availableNetworks.map((wallet) => (
+                  <button
+                    key={wallet.id}
+                    type="button"
+                    className={depositStyles.networkOption}
+                    aria-pressed={selectedWalletId === wallet.id}
+                    onClick={() => selectDynamicWallet(wallet.id)}
+                  >
+                    <span>{wallet.network}</span>
+                    {selectedWalletId === wallet.id && <span className={depositStyles.networkCheck} aria-hidden="true">✓</span>}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            {/* Address Display Box */}
-            <div style={{
-              background: 'var(--bg-input)',
-              border: '1px solid var(--border-subtle)',
-              borderRadius: 'var(--radius-md)',
-              padding: '12px 14px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}>
-              <span style={{
-                fontFamily: 'var(--font-mono)',
-                fontSize: '13px',
-                color: 'var(--text-primary)',
-                wordBreak: 'break-all',
-                textAlign: 'center',
-                letterSpacing: '0.04em',
-                padding: '4px',
-              }}>
-                {activeWallet.address}
-              </span>
-
-              {activeWallet.memoOrTag && (
-                <div style={{ fontSize: '11px', color: 'var(--accent-gold)', background: 'rgba(234, 179, 8, 0.1)', padding: '6px', borderRadius: 4 }}>
-                  Destination Tag / Memo: <strong>{activeWallet.memoOrTag}</strong> (Required for transfer)
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleCopy}
-                style={{
-                  width: '100%',
-                  minHeight: '44px',
-                  background: copied ? 'var(--brand-mint-500)' : 'var(--bg-elevated)',
-                  color: copied ? '#07090e' : 'var(--text-primary)',
-                  border: '1px solid var(--border-default)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '10px 16px',
-                  fontSize: '13px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 6,
-                  transition: 'var(--transition-fast)',
-                }}
-              >
-                {copied ? '✓ Copied to Clipboard' : <><IconCopy size={15} /> Copy Deposit Address</>}
-              </button>
-            </div>
-
-            {/* Admin Custom Instructions / Details */}
-            {activeWallet.details && (
-              <div style={{
-                marginTop: 12,
-                background: 'rgba(0, 217, 160, 0.06)',
-                borderLeft: '3px solid var(--brand-mint-500)',
-                padding: '8px 12px',
-                borderRadius: '0 var(--radius-sm) var(--radius-sm) 0',
-                fontSize: '11px',
-                color: 'var(--text-secondary)',
-                textAlign: 'left',
-              }}>
-                💡 {activeWallet.details}
+            {isDepositBlocked && (
+              <div className={depositStyles.complianceNote} role="status">
+                Deposits are restricted for this account. Contact support before sending funds.
               </div>
             )}
+          </section>
+
+          <section className={`${depositStyles.panel} ${depositStyles.details}`} aria-label="Selected deposit details">
+            {activeWallet ? (
+              <>
+                <div className={depositStyles.selectedHeader}>
+                  <div className={depositStyles.selectedIdentity}>
+                    <span className={depositStyles.tokenMark} aria-hidden="true">{activeWallet.asset}</span>
+                    <div>
+                      <h2 className={depositStyles.selectedTitle}>{activeWallet.asset} deposit</h2>
+                      <p className={depositStyles.selectedNetwork}>{activeWallet.network}</p>
+                    </div>
+                  </div>
+                  <div className={depositStyles.minimum}>
+                    <span className={depositStyles.minimumLabel}>Minimum deposit</span>
+                    <strong className={depositStyles.minimumValue}>
+                      {activeWallet.minDeposit} {activeWallet.asset}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className={depositStyles.accountLayout}>
+                  <div className={depositStyles.qrColumn}>
+                    <div className={depositStyles.qrFrame}>
+                      {walletQrCode ? (
+                        <img
+                          className={depositStyles.qrImage}
+                          src={walletQrCode}
+                          alt={`${activeWallet.asset} ${activeWallet.network} deposit address QR code`}
+                        />
+                      ) : (
+                        <span role={walletQrError ? 'alert' : 'status'}>
+                          {walletQrError ? 'QR code unavailable' : 'Generating QR code...'}
+                        </span>
+                      )}
+                    </div>
+                    <p className={depositStyles.qrLabel}>
+                      Scan to deposit {activeWallet.asset} on {activeWallet.network}
+                    </p>
+                  </div>
+
+                  <div className={depositStyles.addressColumn}>
+                    <p className={depositStyles.addressLabel}>Deposit address</p>
+                    <div className={depositStyles.addressBox}>
+                      <p className={depositStyles.addressText} data-testid="deposit-address">
+                        {activeWallet.address}
+                      </p>
+                    </div>
+                    {activeWallet.memoOrTag && (
+                      <p className={depositStyles.warningText}>
+                        Destination tag / memo: <strong>{activeWallet.memoOrTag}</strong> (required for transfer).
+                      </p>
+                    )}
+                    <button type="button" className={depositStyles.copyButton} onClick={handleCopy}>
+                      <IconCopy size={16} /> {copied ? 'Copied' : 'Copy Address'}
+                    </button>
+                    <p
+                      className={`${depositStyles.copyMessage} ${copyError ? depositStyles.copyError : depositStyles.copySuccess}`}
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {copied ? 'Address copied successfully' : copyError ? 'Could not copy address. Please copy it manually.' : ''}
+                    </p>
+                    {activeWallet.details && <p className={depositStyles.qrLabel}>{activeWallet.details}</p>}
+                  </div>
+                </div>
+              </>
+            ) : (
+              <p className={depositStyles.description}>Select a published deposit network to view its address.</p>
+            )}
+          </section>
+        </div>
+
+        <div className={depositStyles.warningList}>
+          <div className={depositStyles.warning} role="note">
+            <span className={depositStyles.warningIcon} aria-hidden="true"><IconAlertTriangle size={17} /></span>
+            <p className={depositStyles.warningText}>
+              Only deposit the selected cryptocurrency using the selected network. Sending funds through an unsupported network or depositing a different asset may result in permanent loss of funds.
+            </p>
           </div>
-        )}
+          {activeWallet && (
+            <div className={depositStyles.warning} role="note">
+              <span className={depositStyles.warningIcon} aria-hidden="true"><IconAlertTriangle size={17} /></span>
+              <p className={depositStyles.warningText}>
+                Your deposit must meet the minimum deposit requirement shown above.
+              </p>
+            </div>
+          )}
+          {activeWallet?.asset === 'BTC' && (
+            <div className={`${depositStyles.warning} ${depositStyles.btcWarning}`} role="note">
+              <span className={depositStyles.warningIcon} aria-hidden="true"><IconAlertTriangle size={17} /></span>
+              <p className={depositStyles.warningText}>
+                Only use this address to deposit BTC. Do not deposit inscriptions, NFTs, or any other non-BTC assets, as they cannot be credited or returned.
+              </p>
+            </div>
+          )}
+        </div>
 
         {/* Step 3: email form after the transfer is sent */}
         {intentId && activeWallet && (

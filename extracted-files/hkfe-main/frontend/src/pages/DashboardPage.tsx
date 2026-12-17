@@ -183,7 +183,7 @@ export default function DashboardPage() {
   const { stealthMode, toggleStealthMode } = useUIStore();
 
   const [range, setRange] = useState<Range>('1W');
-  const [portfolioHistory] = useState(() => generatePortfolioHistory(totalBalance, 90));
+  const portfolioHistory = useMemo(() => generatePortfolioHistory(totalBalance, 90), [totalBalance]);
   const [showTour, setShowTour] = useState(false);
   const [scrubbedPoint, setScrubbedPoint] = useState<{ time: string; value: number } | null>(null);
 

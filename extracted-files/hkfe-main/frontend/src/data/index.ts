@@ -240,7 +240,7 @@ export const FAQ_DATA = [
     category: 'Getting Started',
     items: [
       { q: 'What is HKFES?', a: 'HKFES is a multi-asset trading platform offering FX, crypto, equities, automated strategies, and more. You can explore all features using paper (simulated) funds.' },
-      { q: 'How do I get started?', a: 'Create an account, complete identity verification, and you\'ll receive a starting paper balance of $10,000 USD to trade with.' },
+      { q: 'How do I get started?', a: 'Create an account, complete identity verification, then deposit funds to build your portfolio. New accounts start with a $0 balance.' },
       { q: 'Is my money real?', a: 'All funds on the platform are simulated paper funds. No real money is involved, and no real trades are executed on live markets.' },
       { q: 'How do I install the app?', a: 'On iOS: tap the Share icon in Safari, then "Add to Home Screen". On Android/Desktop: tap the install button that appears in your browser.' },
     ],
@@ -282,7 +282,7 @@ export const FAQ_DATA = [
 
 // ─── Seed portfolio history ───────────────────────────────────
 
-export function generatePortfolioHistory(startBalance = 10000, days = 30) {
+export function generatePortfolioHistory(startBalance = 0, days = 30) {
   const points: { time: string; value: number }[] = [];
   let value = startBalance;
   const now = Date.now();

@@ -252,12 +252,12 @@ const defaultCryptoTransactions: CryptoTransaction[] = [
 ];
 
 const defaultWalletState = {
-  totalBalance: 10000,
-  availableBalance: 9500,
+  totalBalance: 0,
+  availableBalance: 0,
   reservedTrading: 0,
   reservedEarn: 0,
   reservedBots: 0,
-  reservedWithdrawal: 500,
+  reservedWithdrawal: 0,
   transactions: [] as Transaction[],
   cryptoTransactions: defaultCryptoTransactions,
   isLoading: false,
@@ -428,7 +428,7 @@ export const useWalletStore = create<WalletStore>()(
     });
   },
 
-  resetBalance: (initialAmount = 10000) => {
+  resetBalance: (initialAmount = 0) => {
     set({
       totalBalance: initialAmount,
       availableBalance: initialAmount,
@@ -492,13 +492,14 @@ export const useWalletStore = create<WalletStore>()(
     set({ isLoading: true });
     try {
       const res = await api.getWallet();
-      if (res.success && res.data) {
+      if (res.success) {
+        const wallet = res.data || {};
         set({
-          totalBalance: res.data.totalBalance ?? get().totalBalance,
-          availableBalance: res.data.availableBalance ?? get().availableBalance,
-          reservedTrading: res.data.reservedTrading ?? get().reservedTrading,
-          reservedEarn: res.data.reservedEarn ?? get().reservedEarn,
-          reservedBots: res.data.reservedBots ?? get().reservedBots,
+          totalBalance: wallet.totalBalance ?? 0,
+          availableBalance: wallet.availableBalance ?? 0,
+          reservedTrading: wallet.reservedTrading ?? 0,
+          reservedEarn: wallet.reservedEarn ?? 0,
+          reservedBots: wallet.reservedBots ?? 0,
           isLoading: false,
           lastFetched: Date.now(),
         });
@@ -536,7 +537,27 @@ export const useWalletStore = create<WalletStore>()(
 
   reset: () => set(defaultWalletState),
     }),
-    { name: 'hkfes-wallet' }
+    {
+      name: 'hkfes-wallet',
+      merge: (persistedState, currentState) => {
+        const persistedWallet = (persistedState || {}) as Partial<WalletStore>;
+        const hasAuthoritativeCache = typeof persistedWallet.lastFetched === 'number'
+          && persistedWallet.lastFetched > 0;
+
+        return {
+          ...currentState,
+          ...persistedWallet,
+          ...(!hasAuthoritativeCache && {
+            totalBalance: 0,
+            availableBalance: 0,
+            reservedTrading: 0,
+            reservedEarn: 0,
+            reservedBots: 0,
+            reservedWithdrawal: 0,
+          }),
+        };
+      },
+    }
   )
 );
 

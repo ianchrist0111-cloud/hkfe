@@ -214,7 +214,7 @@ export default function LandingPage() {
           <div className={styles.ctaCard}>
             <div className={styles.ctaGlow} />
             <h2>Ready to start trading?</h2>
-            <p>Create your account in under 2 minutes. Start with $10,000 in your account.</p>
+            <p>New accounts start at $0.00. Deposit funds to build your portfolio.</p>
             <button className={styles.btnHeroPrimary} onClick={() => navigate('/register')}>
               Create Free Account <span>→</span>
             </button>

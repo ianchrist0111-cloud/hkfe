@@ -407,7 +407,7 @@ export default function AdminUsersPage() {
                     className={styles.btnActionReset}
                     onClick={() => {
                       setResetModalUser(u);
-                      setNewBalance(u.wallet?.totalBalance || 10000);
+                      setNewBalance(u.wallet?.totalBalance ?? 10000);
                     }}
                     title="Adjust paper balance"
                   >

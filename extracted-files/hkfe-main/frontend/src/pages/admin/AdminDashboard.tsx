@@ -282,7 +282,7 @@ export default function AdminDashboard() {
                 {u.role}
               </span>
               <span style={{ marginLeft: 'auto', color: 'var(--text-muted)', fontSize: 'var(--text-xs)', fontFamily: 'var(--font-mono)' }}>
-                ${(u.wallet?.totalBalance || 10000).toLocaleString()} USD
+                ${(u.wallet?.totalBalance ?? 0).toLocaleString()} USD
               </span>
               <button className={styles.btnView} onClick={() => navigate(`/admin/users/${u.id}`)}>
                 Inspect →
