@@ -306,7 +306,7 @@ router.post('/options/order', authenticateJwt, validateBody(placeShortTermOption
     let wallet = await prisma.simulatedWallet.findUnique({ where: { userId } });
     if (!wallet) {
       wallet = await prisma.simulatedWallet.create({
-        data: { userId, totalBalance: 10000.0, availableBalance: 10000.0, currency: 'USD' },
+        data: { userId, totalBalance: 0.0, availableBalance: 0.0, currency: 'USD' },
       });
     }
 

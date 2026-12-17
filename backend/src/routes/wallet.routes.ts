@@ -18,8 +18,8 @@ router.get('/', authenticateJwt, async (req: AuthRequest, res: Response) => {
       wallet = await prisma.simulatedWallet.create({
         data: {
           userId: req.user!.id,
-          totalBalance: 10000.0,
-          availableBalance: 10000.0,
+          totalBalance: 0.0,
+          availableBalance: 0.0,
           currency: 'USD',
         },
       });
