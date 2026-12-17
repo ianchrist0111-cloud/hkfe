@@ -1,10 +1,25 @@
 import nodemailer from 'nodemailer';
 import { MailtrapTransport } from 'mailtrap';
+import { google, gmail_v1 } from 'googleapis';
 import { ENV } from '../config/env';
 import logger from '../utils/logger';
+import { createGmailSender } from './gmailEmail';
 
-// Email transporter (configured based on environment)
+// Email clients are configured based on the selected provider.
 let transporter: any = null;
+let gmailApi: gmail_v1.Gmail | null = null;
+const GMAIL_SEND_SCOPE = 'https://www.googleapis.com/auth/gmail.send';
+
+const sendWithGmailApi = createGmailSender(async (raw) => {
+  if (!gmailApi) {
+    throw new Error('Gmail API is not configured');
+  }
+
+  return gmailApi.users.messages.send({
+    userId: 'me',
+    requestBody: { raw },
+  });
+});
 
 /**
  * Initialize email transporter
@@ -12,6 +27,8 @@ let transporter: any = null;
  */
 export function initializeEmailTransporter() {
   logger.info(`[Email Service] Initializing with provider: ${ENV.EMAIL_SERVICE}`);
+  transporter = null;
+  gmailApi = null;
 
   if (ENV.EMAIL_SERVICE === 'gmail') {
   const {
@@ -32,18 +49,17 @@ export function initializeEmailTransporter() {
     );
   }
 
-  transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      type: 'OAuth2',
-      user: EMAIL_USER,
-      clientId: GMAIL_CLIENT_ID,
-      clientSecret: GMAIL_CLIENT_SECRET,
-      refreshToken: GMAIL_REFRESH_TOKEN,
-    },
+  const oauth2Client = new google.auth.OAuth2(
+    GMAIL_CLIENT_ID,
+    GMAIL_CLIENT_SECRET
+  );
+  oauth2Client.setCredentials({
+    refresh_token: GMAIL_REFRESH_TOKEN,
+    scope: GMAIL_SEND_SCOPE,
   });
-}
- else if (ENV.EMAIL_SERVICE === 'mailtrap') {
+  gmailApi = google.gmail({ version: 'v1', auth: oauth2Client });
+  logger.info('[Email Service] Gmail API configured');
+} else if (ENV.EMAIL_SERVICE === 'mailtrap') {
     // Mailtrap (recommended for testing)
     if (!ENV.MAILTRAP_API_TOKEN) {
       logger.warn('[Email Service] Mailtrap API token not configured. Falling back to console mode.');
@@ -94,7 +110,7 @@ export function initializeEmailTransporter() {
     logger.info('[Email Service] Mailgun configured');
   } else {
     // Development/Test mode - log emails to console
-    logger.warn('Email service not configured. Emails will be logged to console only.');
+    logger.warn('Email service not configured. Email sends will be simulated.');
   }
 }
 
@@ -117,16 +133,25 @@ export async function sendEmail({
   text?: string;
 }): Promise<boolean> {
   try {
-    if (!transporter) {
-      // Log email in development/test mode
-      logger.info(`[EMAIL - DEV MODE] To: ${to}, Subject: ${subject}`);
-      logger.info(`[EMAIL - DEV MODE] HTML: ${html.substring(0, 200)}...`);
-      return true;
-    }
-
     const from = ENV.EMAIL_SERVICE === 'mailtrap'
       ? { address: ENV.EMAIL_FROM, name: 'HKFES Trading' }
       : ENV.EMAIL_FROM || 'noreply@hkfes-trading.com';
+
+    if (ENV.EMAIL_SERVICE === 'gmail') {
+      return await sendWithGmailApi({
+        from: ENV.EMAIL_FROM || ENV.EMAIL_USER,
+        to,
+        subject,
+        html,
+        text,
+      });
+    }
+
+    if (!transporter) {
+      // Log email in development/test mode
+      logger.info('[Email Service] No provider configured; simulating email send');
+      return true;
+    }
 
     const info = await transporter.sendMail({
       from,
@@ -136,10 +161,10 @@ export async function sendEmail({
       text: text || html.replace(/<[^>]*>/g, ''), // Strip HTML for plain text
     });
 
-    logger.info(`Email sent to ${to}: ${subject} (${info.messageId})`);
+    logger.info('[Email Service] Email sent successfully');
     return true;
-  } catch (error: any) {
-    logger.error(`Failed to send email to ${to} (${subject}): ${error.message}`);
+  } catch {
+    logger.error('[Email Service] Failed to send email');
     return false;
   }
 }
@@ -225,7 +250,7 @@ export async function sendOtpEmail({
     This is an automated message from HKFES Trading. Please do not reply to this email.
   `;
 
-  logger.info(`[EMAIL OTP] Sending ${purpose} email to ${to}`);
+  logger.info(`[EMAIL OTP] Sending ${purpose} email`);
   return sendEmail({
     to,
     subject: `HKFES Trading - Your Verification Code`,
